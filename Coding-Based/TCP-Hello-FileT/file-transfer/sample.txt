@@ -1,0 +1,3 @@
+Hello from TCP File Transfer!
+This is a sample file used to test Question 10 (b): TCP Berkeley socket file transfer in C++.
+Line 3: Testing multi-line payload for Wireshark packet capture analysis.
