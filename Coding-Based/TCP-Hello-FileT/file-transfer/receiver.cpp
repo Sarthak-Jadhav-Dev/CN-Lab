@@ -27,6 +27,8 @@ int main() {
     ofstream file("received.txt", ios::binary);
     int bytes;
     while ((bytes = recv(sock, buffer, sizeof(buffer), 0)) > 0) {
+        //recv(sock, buffer, sizeof(buffer), 0) means rec that, and store them into bytes var, 
+        //if bytes have something that is >0 then write them into file else stop the loop
         file.write(buffer, bytes);
     }
 

@@ -1,5 +1,5 @@
+
 #include <iostream>
-#include <sstream>
 #include <string>
 #include <winsock2.h>
 using namespace std;
@@ -9,52 +9,50 @@ int main() {
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
-
-    struct sockaddr_in addr{}, senderAddr{};
+    // Receiver address
+    sockaddr_in addr{}, sender{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(8080);
     addr.sin_addr.s_addr = INADDR_ANY;
-
-    bind(sock, (struct sockaddr*)&addr, sizeof(addr));
-    cout << "One-Bit ARQ Receiver waiting on port 8080...\n";
-
+    bind(sock, (sockaddr*)&addr, sizeof(addr));
+    cout << "Receiver waiting for frames...\n";
     int expectedSeq = 0;
-    bool droppedOnce = false;
     char buffer[1024];
-
     while (true) {
-        int senderLen = sizeof(senderAddr);
-        int bytes = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*)&senderAddr, &senderLen);
-        if (bytes <= 0) continue;
-        buffer[bytes] = '\0';
-
+        // Receive frame
+        int senderLen = sizeof(sender);
+        int n = recvfrom(sock, buffer, sizeof(buffer) - 1, 0,(sockaddr*)&sender, &senderLen);
+        if (n <= 0)
+            continue;
+        buffer[n] = '\0';
         string msg(buffer);
-        if (msg == "END") break;
-
+        // Check for end message
+        if (msg == "END")
+            break;
+        // Extract sequence number and frame data
         int seq;
         string data;
-        stringstream ss(msg);
-        ss >> seq >> data;
-
-        // Simulate one packet loss on seq 1 to demonstrate retransmission
-        if (seq == 1 && !droppedOnce) {
-            cout << "Simulated loss of " << data << " (seq " << seq << ")\n";
-            droppedOnce = true;
-            continue;
-        }
-
+        sscanf(msg.c_str(), "%d %s", &seq, buffer);
+        data = buffer;
         if (seq == expectedSeq) {
-            cout << "Received: " << data << " (seq " << seq << ") -> Sending ACK " << seq << "\n";
-            expectedSeq = 1 - expectedSeq;
-        } else {
-            cout << "Duplicate " << data << " -> Resending ACK " << seq << "\n";
+            cout << "Received: " << data << endl;
+            // Send ACK
+            string ack = to_string(seq);
+            sendto(sock, ack.c_str(), ack.size(), 0,(sockaddr*)&sender, senderLen);
+            expectedSeq = 1 - expectedSeq;//here we do 1- as we toggle from 0 to 1 and 1 to 0 at every change, as we can use only 1 bit in arq
         }
-
-        string ack = to_string(seq);
-        sendto(sock, ack.c_str(), ack.size(), 0, (struct sockaddr*)&senderAddr, senderLen);
+        else {
+            cout << "Duplicate frame received: " << data << endl;
+            // Resend previous ACK
+            string ack = to_string(1 - expectedSeq);
+            sendto(sock, ack.c_str(), ack.size(), 0,(sockaddr*)&sender, senderLen);
+        }
     }
+
+    cout << "Communication ended.\n";
 
     closesocket(sock);
     WSACleanup();
+
     return 0;
 }

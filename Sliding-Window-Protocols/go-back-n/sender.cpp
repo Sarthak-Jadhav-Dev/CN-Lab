@@ -30,13 +30,13 @@ int main() {
 
         while (base <= end) {
             char ack[64];
-            int bytes = recvfrom(sock, ack, sizeof(ack) - 1, 0, NULL, NULL);
-            if (bytes > 0) {
+            int bytes = recvfrom(sock, ack, sizeof(ack) - 1, 0, NULL, NULL);//bytes stores the length fo receivered data
+            if(bytes>0){//so if bytes is greater than 0 then we have got something
                 ack[bytes] = '\0';
                 int nextExpected = stoi(string(ack));
                 cout << "Received Cumulative ACK for next frame: " << nextExpected << endl;
                 if (nextExpected > base) base = nextExpected;
-            } else {
+            }else{
                 cout << "Timeout! Go-Back-N retransmitting from frame " << base << "...\n\n";
                 break;
             }

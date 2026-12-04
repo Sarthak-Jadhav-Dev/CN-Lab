@@ -9,8 +9,12 @@ int main() {
 
     cout << "\nManchester (0 -> +V|-V, 1 -> -V|+V):\n";
     for (char b : bits) {
-        if (b == '0') cout << "[+V -V] ";
-        else          cout << "[-V +V] ";
+        if (b == '0') {
+            cout << "[+V -V] ";
+        }
+        else{
+            cout << "[-V +V] ";
+        }
     }
 
     cout << "\n\nDifferential Manchester (0 -> invert at start, 1 -> no invert at start):\n";

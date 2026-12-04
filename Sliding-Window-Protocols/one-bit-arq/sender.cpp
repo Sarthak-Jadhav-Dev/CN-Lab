@@ -1,6 +1,7 @@
+
 #include <iostream>
-#include <string>
 #include <winsock2.h>
+#include <string>
 using namespace std;
 
 int main() {
@@ -8,40 +9,36 @@ int main() {
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
-    DWORD timeout = 2000; // 2 second timeout
-    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
+    // Set 2 second timeout
+    DWORD timeout = 2000;
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,(char*)&timeout, sizeof(timeout));
 
-    struct sockaddr_in receiver{};
+    // Receiver address
+    sockaddr_in receiver{};
     receiver.sin_family = AF_INET;
     receiver.sin_port = htons(8080);
-    receiver.sin_addr.s_addr = inet_addr("127.0.0.1"); // Change IP for another peer
+    receiver.sin_addr.s_addr = inet_addr("127.0.0.1");
 
     int totalFrames = 5;
     int seq = 0;
-
     for (int i = 0; i < totalFrames; ) {
+        // Create and send frame
         string frame = to_string(seq) + " Frame_" + to_string(i);
         cout << "Sending: " << frame << endl;
-        sendto(sock, frame.c_str(), frame.size(), 0, (struct sockaddr*)&receiver, sizeof(receiver));
-
-        char ack[64];
-        int bytes = recvfrom(sock, ack, sizeof(ack) - 1, 0, NULL, NULL);
-        if (bytes > 0) {
-            ack[bytes] = '\0';
-            int ackSeq = stoi(string(ack));
-            if (ackSeq == seq) {
-                cout << "Received ACK " << ackSeq << "\n\n";
-                seq = 1 - seq; // Toggle 0 <-> 1
-                i++;
-                continue;
-            }
+        sendto(sock, frame.c_str(), frame.size(), 0,(sockaddr*)&receiver, sizeof(receiver));
+        // Wait for ACK
+        char ack[10] = {0};
+        int n = recvfrom(sock, ack, sizeof(ack) - 1, 0, NULL, NULL);
+        if (n > 0 && stoi(ack) == seq) {
+            cout << "ACK Received: " << seq << endl;
+            seq = 1 - seq;  // Change sequence number from 0 to 1 and 1 to 0 as we can use inyl i bit
+            i++;            // Move to next frame
         }
-        cout << "Timeout! Retransmitting frame " << i << "...\n";
+        else {
+            cout << "ACK not received! Resending frame...\n";
+        }
     }
-
-    string endMsg = "END";
-    sendto(sock, endMsg.c_str(), endMsg.size(), 0, (struct sockaddr*)&receiver, sizeof(receiver));
-
+    cout << "\nAll frames sent successfully!";
     closesocket(sock);
     WSACleanup();
     return 0;

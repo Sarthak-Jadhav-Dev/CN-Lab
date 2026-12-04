@@ -45,7 +45,7 @@ int main() {
     }
 
     if (reply.empty()) reply = to_string(ans);
-    send(client_fd, reply.c_str(), reply.size(), 0);
+    send(client_fd, reply.c_str(), reply.size(), 0);//c_str makes the cpp style string to c style string , means its return a char &p to first element of string
 
     closesocket(client_fd);
     closesocket(server_fd);

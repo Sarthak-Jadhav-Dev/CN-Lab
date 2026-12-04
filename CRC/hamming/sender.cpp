@@ -27,15 +27,19 @@ int main() {
     int h[12] = {0};
     int ascii = (int)ch & 0x7F; // 7-bit ASCII
     int dataPos[7] = {3, 5, 6, 7, 9, 10, 11};
-    for (int i = 0; i < 7; i++) {
-        h[dataPos[6 - i]] = (ascii >> i) & 1;
+    for (int i = 0; i < 7; i++) {//
+        h[dataPos[6 - i]] = (ascii >> i) & 1; //exctract one bit at lsb(so used >>) and place it at that index
+        //eg i = 0: (65 >> 0) & 1 = 1 → h[dataPos[6]] = h[11] = 1
     }
 
     // Calculate even parity bits at positions 1, 2, 4, 8
     for (int p : {1, 2, 4, 8}) {
         int parity = 0;
         for (int j = 1; j <= 11; j++) {
-            if ((j & p) && j != p) parity ^= h[j];
+            if ((j & p) && j != p){
+                parity ^= h[j];
+            }
+            //parity ^= h[j] this deos the xor of those
         }
         h[p] = parity;
     }

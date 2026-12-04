@@ -7,17 +7,18 @@ int main() {
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
     SOCKET server_fd, client_fd;
-    struct sockaddr_in address{};
+    struct sockaddr_in address{};//add address called map with data stype of sockaddr_in 
     char buffer[1024] = {0};
 
-    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    server_fd = socket(AF_INET, SOCK_STREAM, 0);//0 means default protocols for 1st and 2nd param
 
-    address.sin_family = AF_INET;
-    address.sin_port = htons(8080);
-    address.sin_addr.s_addr = INADDR_ANY;
+
+    address.sin_family = AF_INET;//address family
+    address.sin_port = htons(8080);//host to network short
+    address.sin_addr.s_addr = INADDR_ANY;//take any in address
 
     bind(server_fd, (struct sockaddr*)&address, sizeof(address));
-    listen(server_fd, 5);
+    listen(server_fd, 5);//5 = max no. of clients can be connected at a time(queue length)
 
     cout << "Server waiting for client...\n";
 

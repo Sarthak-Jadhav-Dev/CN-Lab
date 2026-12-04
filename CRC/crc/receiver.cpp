@@ -13,7 +13,7 @@ string mod2div(string data, string key) {
             }
         }
     }
-    return data.substr(data.size() - (n - 1));
+    return data.substr(data.size() - (n - 1));//remove the n-1 bits from remainder and return the remainder
 }
 
 int main() {

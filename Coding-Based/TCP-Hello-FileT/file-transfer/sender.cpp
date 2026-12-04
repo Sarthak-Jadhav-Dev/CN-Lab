@@ -35,8 +35,8 @@ int main() {
     }
 
     while (!file.eof()) {
-        file.read(buffer, sizeof(buffer));
-        int bytes = file.gcount();
+        file.read(buffer, sizeof(buffer));//reads from the file and stores in buffer
+        int bytes = file.gcount();//counts the number of bytes read
         if (bytes > 0) {
             send(client_fd, buffer, bytes, 0);
         }
