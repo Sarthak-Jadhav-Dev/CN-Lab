@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <string>
 #include <winsock2.h>
@@ -15,7 +14,7 @@ int main() {
     addr.sin_port = htons(8080);
     addr.sin_addr.s_addr = INADDR_ANY;
     bind(sock, (sockaddr*)&addr, sizeof(addr));
-    cout << "Receiver waiting for frames...\n";
+    cout << "Receiver waiting for frames...\n";.\
     int expectedSeq = 0;
     char buffer[1024];
     while (true) {

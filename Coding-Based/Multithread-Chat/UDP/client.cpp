@@ -3,22 +3,29 @@
 #include <winsock2.h>
 using namespace std;
 
+//DWORD Is Generic Datatype
+//WINAPI Is convetional keywords ehn we have to use Windows API
+
 DWORD WINAPI receiveMessages(LPVOID param) {
+    //LPVOID==-A generic pointer that receives an argument when the thread is created.
     SOCKET sock = *(SOCKET*)param;
+    //SOCKET: Data type representing a socket.
+    //(SOCKET*)param: Converts the generic pointer into a pointer to a socket.
+    //*(SOCKET*)param: Dereferences the pointer and retrieves the actual socket value.
     char buffer[1024];
     while (true) {
         int bytes = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, NULL, NULL);
         if (bytes > 0) {
             buffer[bytes] = '\0';
             cout << "\nPeer: " << buffer << "\nYou: ";
-            cout.flush();
+            cout.flush();//Forces the output buffer to be written to the console immediately
         }
     }
     return 0;
 }
-
+//Why we are using Function ? - As we want to make it work continously, even whwn we are sending or receiving
 int main() {
-    WSADATA wsa;
+    WSADATA wsa;//It stores information about the Windows Socket implementation.
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);

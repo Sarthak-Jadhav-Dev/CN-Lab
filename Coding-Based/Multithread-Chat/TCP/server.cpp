@@ -3,6 +3,10 @@
 #include <winsock2.h>
 using namespace std;
 
+// in udp version we use 2 sockaddr_in structs structure, as there a connection is not establised
+// so we need to tell the address of destination , but in TCP the connection is already made
+// so we dont need to set the address of that
+
 DWORD WINAPI receiveMessages(LPVOID param) {
     SOCKET sock = *(SOCKET*)param;
     char buffer[1024];
