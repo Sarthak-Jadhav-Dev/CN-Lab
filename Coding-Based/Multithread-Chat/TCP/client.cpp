@@ -1,9 +1,10 @@
 #include <iostream>
 #include <string>
+#include <process.h>
 #include <winsock2.h>
 using namespace std;
 
-DWORD WINAPI receiveMessages(LPVOID param) {
+void receiveMessages(void* param) {
     SOCKET sock = *(SOCKET*)param;
     char buffer[1024];
     while (true) {
@@ -13,10 +14,8 @@ DWORD WINAPI receiveMessages(LPVOID param) {
             exit(0);
         }
         buffer[bytes] = '\0';
-        cout << "\nPeer: " << buffer << "\nYou: ";
-        cout.flush();
+        cout << "\nPeer: " << buffer << endl;
     }
-    return 0;
 }
 
 int main() {
@@ -39,7 +38,7 @@ int main() {
 
     cout << "Connected to TCP Chat Server! Type 'exit' to quit.\n";
 
-    CreateThread(NULL, 0, receiveMessages, &sock, 0, NULL);
+    _beginthread(receiveMessages, 0, &sock);
 
     string msg;
     while (true) {

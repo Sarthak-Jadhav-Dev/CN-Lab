@@ -6,11 +6,8 @@ int main() {
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
-    SOCKET sock;
+    SOCKET sock = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in server{};
-    char buffer[1024] = {0};
-
-    sock = socket(AF_INET, SOCK_STREAM, 0);
 
     server.sin_family = AF_INET;
     server.sin_port = htons(8080);
@@ -23,16 +20,18 @@ int main() {
         return 1;
     }
 
-    double a, b;
-    char op;
+    double a = 0, b = 0, ans = 0;
+    char op = '+';
+
     cout << "Enter expression (e.g. 10 + 5): ";
     cin >> a >> op >> b;
 
-    string msg = to_string(a) + " " + op + " " + to_string(b);
-    send(sock, msg.c_str(), msg.size(), 0);
+    send(sock, (char*)&a, sizeof(a), 0);
+    send(sock, &op, sizeof(op), 0);
+    send(sock, (char*)&b, sizeof(b), 0);
 
-    recv(sock, buffer, sizeof(buffer), 0);
-    cout << "Result: " << buffer << endl;
+    recv(sock, (char*)&ans, sizeof(ans), 0);
+    cout << "Result: " << ans << endl;
 
     closesocket(sock);
     WSACleanup();

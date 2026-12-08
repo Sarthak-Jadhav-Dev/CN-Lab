@@ -1,5 +1,4 @@
 #include <iostream>
-#include <sstream>
 #include <winsock2.h>
 using namespace std;
 
@@ -9,7 +8,6 @@ int main() {
 
     SOCKET server_fd, client_fd;
     struct sockaddr_in address{};
-    char buffer[1024] = {0};
 
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -25,27 +23,20 @@ int main() {
     int len = sizeof(address);
     client_fd = accept(server_fd, (struct sockaddr*)&address, &len);
 
-    recv(client_fd, buffer, sizeof(buffer), 0);
-    cout << "Received: " << buffer << endl;
+    double a = 0, b = 0, ans = 0;
+    char op = '+';
 
-    double a, b, ans = 0;
-    char op;
-    stringstream ss(buffer);
-    ss >> a >> op >> b;
+    recv(client_fd, (char*)&a, sizeof(a), 0);
+    recv(client_fd, &op, sizeof(op), 0);
+    recv(client_fd, (char*)&b, sizeof(b), 0);
+    cout << "Received: " << a << " " << op << " " << b << endl;
 
-    string reply;
     if (op == '+') ans = a + b;
     else if (op == '-') ans = a - b;
     else if (op == '*') ans = a * b;
-    else if (op == '/') {
-        if (b == 0) reply = "Error: Division by zero";
-        else ans = a / b;
-    } else {
-        reply = "Error: Invalid operator";
-    }
+    else if (op == '/' && b != 0) ans = a / b;
 
-    if (reply.empty()) reply = to_string(ans);
-    send(client_fd, reply.c_str(), reply.size(), 0);//c_str makes the cpp style string to c style string , means its return a char &p to first element of string
+    send(client_fd, (char*)&ans, sizeof(ans), 0);
 
     closesocket(client_fd);
     closesocket(server_fd);

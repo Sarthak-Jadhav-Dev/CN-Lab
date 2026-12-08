@@ -11,7 +11,7 @@ int main() {
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
     DWORD timeout = 1500;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
-
+    //SOL_SOCKET and SO_RCVTIMEO are optional
     struct sockaddr_in receiver{};
     receiver.sin_family = AF_INET;
     receiver.sin_port = htons(8080);

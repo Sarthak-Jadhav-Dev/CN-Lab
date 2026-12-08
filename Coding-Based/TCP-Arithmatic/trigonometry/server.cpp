@@ -1,5 +1,4 @@
 #include <iostream>
-#include <sstream>
 #include <cmath>
 #include <winsock2.h>
 using namespace std;
@@ -10,7 +9,6 @@ int main() {
 
     SOCKET server_fd, client_fd;
     struct sockaddr_in address{};
-    char buffer[1024] = {0};
 
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -26,24 +24,20 @@ int main() {
     int len = sizeof(address);
     client_fd = accept(server_fd, (struct sockaddr*)&address, &len);
 
-    recv(client_fd, buffer, sizeof(buffer), 0);
-    cout << "Received: " << buffer << endl;
+    char func[16] = {0};
+    double deg = 0, ans = 0;
 
-    string func;
-    double deg, ans = 0;
-    stringstream ss(buffer);
-    ss >> func >> deg;
+    recv(client_fd, func, sizeof(func), 0);
+    recv(client_fd, (char*)&deg, sizeof(deg), 0);
+    cout << "Received: " << func << " " << deg << endl;
 
-    double rad = deg * 3.14159265358979323846 / 180.0;
-    string reply;
+    double rad = deg * 3.14159265 / 180.0;
+    string f(func);
+    if (f == "sin") ans = sin(rad);
+    else if (f == "cos") ans = cos(rad);
+    else if (f == "tan") ans = tan(rad);
 
-    if (func == "sin") ans = sin(rad);
-    else if (func == "cos") ans = cos(rad);
-    else if (func == "tan") ans = tan(rad);
-    else reply = "Error: Use sin, cos, or tan";
-
-    if (reply.empty()) reply = to_string(ans);
-    send(client_fd, reply.c_str(), reply.size(), 0);
+    send(client_fd, (char*)&ans, sizeof(ans), 0);
 
     closesocket(client_fd);
     closesocket(server_fd);

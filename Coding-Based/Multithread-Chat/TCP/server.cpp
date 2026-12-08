@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <process.h>
 #include <winsock2.h>
 using namespace std;
 
@@ -7,7 +8,7 @@ using namespace std;
 // so we need to tell the address of destination , but in TCP the connection is already made
 // so we dont need to set the address of that
 
-DWORD WINAPI receiveMessages(LPVOID param) {
+void receiveMessages(void* param) {
     SOCKET sock = *(SOCKET*)param;
     char buffer[1024];
     while (true) {
@@ -17,10 +18,8 @@ DWORD WINAPI receiveMessages(LPVOID param) {
             exit(0);
         }
         buffer[bytes] = '\0';
-        cout << "\nPeer: " << buffer << "\nYou: ";
-        cout.flush();
+        cout << "\nPeer: " << buffer << endl;
     }
-    return 0;
 }
 
 int main() {
@@ -45,7 +44,7 @@ int main() {
     client_fd = accept(server_fd, (struct sockaddr*)&address, &len);
     cout << "Peer connected! Type 'exit' to quit.\n";
 
-    CreateThread(NULL, 0, receiveMessages, &client_fd, 0, NULL);
+    _beginthread(receiveMessages, 0, &client_fd);
 
     string msg;
     while (true) {

@@ -1,20 +1,19 @@
 #include <iostream>
 #include <string>
+#include <process.h>
 #include <winsock2.h>
 using namespace std;
 
-DWORD WINAPI receiveMessages(LPVOID param) {
+void receiveMessages(void* param) {
     SOCKET sock = *(SOCKET*)param;
     char buffer[1024];
     while (true) {
         int bytes = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, NULL, NULL);
         if (bytes > 0) {
             buffer[bytes] = '\0';
-            cout << "\nPeer: " << buffer << "\nYou: ";
-            cout.flush();
+            cout << "\nPeer: " << buffer << endl;
         }
     }
-    return 0;
 }
 
 int main() {
@@ -32,11 +31,11 @@ int main() {
 
     peerAddr.sin_family = AF_INET;
     peerAddr.sin_port = htons(8081);
-    peerAddr.sin_addr.s_addr = inet_addr("127.0.0.1"); // Change IP for another peer
+    peerAddr.sin_addr.s_addr = inet_addr("127.0.0.1"); 
 
     cout << "UDP Peer 1 ready (listening on 8080, sending to 8081). Type 'exit' to quit.\n";
 
-    CreateThread(NULL, 0, receiveMessages, &sock, 0, NULL);
+    _beginthread(receiveMessages, 0, &sock);
 
     string msg;
     while (true) {

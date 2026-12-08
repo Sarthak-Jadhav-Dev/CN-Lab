@@ -6,11 +6,8 @@ int main() {
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
 
-    SOCKET sock;
+    SOCKET sock = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in server{};
-    char buffer[1024] = {0};
-
-    sock = socket(AF_INET, SOCK_STREAM, 0);
 
     server.sin_family = AF_INET;
     server.sin_port = htons(8080);
@@ -23,16 +20,17 @@ int main() {
         return 1;
     }
 
-    string func;
-    double deg;
+    char func[16] = {0};
+    double deg = 0, ans = 0;
+
     cout << "Enter function and angle in degrees (e.g. sin 30): ";
     cin >> func >> deg;
 
-    string msg = func + " " + to_string(deg);
-    send(sock, msg.c_str(), msg.size(), 0);
+    send(sock, func, sizeof(func), 0);
+    send(sock, (char*)&deg, sizeof(deg), 0);
 
-    recv(sock, buffer, sizeof(buffer), 0);
-    cout << "Result: " << buffer << endl;
+    recv(sock, (char*)&ans, sizeof(ans), 0);
+    cout << "Result: " << ans << endl;
 
     closesocket(sock);
     WSACleanup();
