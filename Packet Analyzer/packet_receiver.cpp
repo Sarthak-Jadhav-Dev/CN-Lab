@@ -1,190 +1,128 @@
-// PACKET RECEIVER (menu driven) - receives traffic you analyse in Wireshark
-// Build: g++ packet_receiver.cpp -o packet_receiver -lws2_32
-//
-// Choose TCP or UDP, then use the same protocol on packet_sender.
-// Whatever arrives is printed and echoed back, so you see packets in both
-// directions in Wireshark.
+// PACKET RECEIVER - Simple TCP & UDP server for Wireshark analysis
+// Compile: g++ packet_receiver.cpp -o packet_receiver -lws2_32
 
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <winsock2.h>
 using namespace std;
 
-#pragma comment(lib, "ws2_32.lib")
-
 const int PORT = 5000;
 
-// send() may send only part of the data, so loop until everything is sent
-bool sendAll(SOCKET s, const char* data, int len)
+// Helper: builds an IPv4 address listening on all interfaces (INADDR_ANY)
+sockaddr_in makeListenAddr(int port)
 {
-    int sent = 0;
-    while (sent < len)
-    {
-        int n = send(s, data + sent, len - sent, 0);
-        if (n == SOCKET_ERROR || n == 0)
-            return false;
-        sent += n;
-    }
-    return true;
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);       // host to network byte order
+    addr.sin_addr.s_addr = INADDR_ANY; // accept from any network card / IP
+    return addr;
 }
 
-// ---------------- TCP ----------------
-// Serves ONE sender; when that sender disconnects we return to the menu.
+// ---------------- TCP MODE ----------------
 void tcpMode()
 {
+    // 1. Create TCP socket
     SOCKET server = socket(AF_INET, SOCK_STREAM, 0);
-    if (server == INVALID_SOCKET)
-    {
-        cout << "Socket creation failed!\n";
-        return;
-    }
+    if (server == INVALID_SOCKET) { cout << "Socket failed!\n"; return; }
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(PORT);
-    addr.sin_addr.s_addr = INADDR_ANY;
-
+    // 2. Bind to port & start listening
+    sockaddr_in addr = makeListenAddr(PORT);
     if (bind(server, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR ||
         listen(server, 1) == SOCKET_ERROR)
     {
-        cout << "Bind/listen failed! Is port " << PORT << " already in use?\n";
+        cout << "Bind/Listen failed! Is port " << PORT << " busy?\n";
         closesocket(server);
         return;
     }
 
-    cout << "TCP receiver waiting on port " << PORT << " ...\n";
+    cout << "TCP waiting on port " << PORT << "...\n";
 
-    sockaddr_in client{};
+    // 3. Accept one client connection
+    sockaddr_in client = {};
     int clientLen = sizeof(client);
-
     SOCKET c = accept(server, (sockaddr*)&client, &clientLen);
-    closesocket(server);                 // only one sender at a time
+    closesocket(server); // stop listening after accepting 1 sender
 
-    if (c == INVALID_SOCKET)
-    {
-        cout << "Accept failed!\n";
-        return;
-    }
+    if (c == INVALID_SOCKET) { cout << "Accept failed!\n"; return; }
+    cout << "Connected: " << inet_ntoa(client.sin_addr) << "\n";
 
-    cout << "Sender connected from " << inet_ntoa(client.sin_addr)
-         << ":" << ntohs(client.sin_port) << "\n";
-
-    char buf[2048];
+    // 4. Receive & echo back until sender disconnects
+    char buf[5000];
     int n;
-
     while ((n = recv(c, buf, sizeof(buf), 0)) > 0)
     {
-        if (n <= 100)
-            cout << "Received " << n << " bytes: " << string(buf, n) << "\n";
-        else
-            cout << "Received " << n << " bytes (long message)\n";
+        if (n <= 100) cout << "Received (" << n << "B): " << string(buf, n) << "\n";
+        else          cout << "Received (" << n << "B): [long message]\n";
 
-        if (!sendAll(c, buf, n))         // echo the same bytes back
-            break;
+        send(c, buf, n, 0); // echo back
     }
 
+    // 5. Close client socket
     closesocket(c);
     cout << "Sender disconnected.\n";
 }
 
-// ---------------- UDP ----------------
-// Runs until the sender sends "/quit" (or press Ctrl+C).
+// ---------------- UDP MODE ----------------
 void udpMode()
 {
+    // 1. Create UDP socket
     SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
-    if (s == INVALID_SOCKET)
-    {
-        cout << "Socket creation failed!\n";
-        return;
-    }
+    if (s == INVALID_SOCKET) { cout << "Socket failed!\n"; return; }
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(PORT);
-    addr.sin_addr.s_addr = INADDR_ANY;
-
+    // 2. Bind to port (no listen/accept in UDP)
+    sockaddr_in addr = makeListenAddr(PORT);
     if (bind(s, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR)
     {
-        cout << "Bind failed! Is port " << PORT << " already in use?\n";
+        cout << "Bind failed! Is port " << PORT << " busy?\n";
         closesocket(s);
         return;
     }
 
-    cout << "UDP receiver waiting on port " << PORT
-         << " (sender types /quit to stop) ...\n";
+    cout << "UDP waiting on port " << PORT << "...\n";
 
-    char buf[8192];
-
+    // 3. Receive datagrams & echo back to sender's address
+    char buf[5000];
     while (true)
     {
-        sockaddr_in from{};
+        sockaddr_in from = {};
         int fromLen = sizeof(from);
 
         int n = recvfrom(s, buf, sizeof(buf), 0, (sockaddr*)&from, &fromLen);
+        if (n <= 0) continue;
 
-        if (n == SOCKET_ERROR)
-        {
-            int e = WSAGetLastError();
-            if (e == WSAECONNRESET || e == WSAEMSGSIZE)
-                continue;                // harmless, keep listening
+        string msg(buf, n);
+        if (msg == "/quit") { cout << "Sender finished.\n"; break; }
 
-            cout << "Receive error " << e << "\n";
-            break;
-        }
+        if (n <= 100) cout << "From " << inet_ntoa(from.sin_addr) << " (" << n << "B): " << msg << "\n";
+        else          cout << "From " << inet_ntoa(from.sin_addr) << " (" << n << "B): [long message]\n";
 
-        if (string(buf, n) == "/quit")
-        {
-            cout << "Sender finished.\n";
-            break;
-        }
-
-        cout << "From " << inet_ntoa(from.sin_addr) << ":" << ntohs(from.sin_port)
-             << "  " << n << " bytes";
-
-        if (n <= 100)
-            cout << ": " << string(buf, n);
-        cout << "\n";
-
-        sendto(s, buf, n, 0, (sockaddr*)&from, fromLen);     // echo back
+        sendto(s, buf, n, 0, (sockaddr*)&from, fromLen); // echo back
     }
 
+    // 4. Close socket
     closesocket(s);
 }
 
+// ---------------- MAIN MENU ----------------
 int main()
 {
     WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
-    {
-        cout << "WSAStartup failed!\n";
-        return 1;
-    }
+    WSAStartup(MAKEWORD(2, 2), &wsa); // Initialize Winsock
 
     while (true)
     {
-        cout << "\n===== PACKET RECEIVER =====\n"
-             << "1. Receive over TCP\n"
-             << "2. Receive over UDP\n"
-             << "3. Exit\n"
-             << "Choice: ";
+        cout << "\n--- PACKET RECEIVER (Port " << PORT << ") ---\n"
+             << "1. TCP  2. UDP  3. Exit\nChoice: ";
 
-        string line;
-        if (!getline(cin, line))
-            break;
+        int choice;
+        if (!(cin >> choice)) break;
 
-        int choice = atoi(line.c_str());
-
-        if (choice == 1)
-            tcpMode();
-        else if (choice == 2)
-            udpMode();
-        else if (choice == 3)
-            break;
-        else
-            cout << "Invalid choice!\n";
+        if (choice == 1)      tcpMode();
+        else if (choice == 2) udpMode();
+        else if (choice == 3) break;
+        else                  cout << "Invalid choice!\n";
     }
 
-    WSACleanup();
+    WSACleanup(); // Clean up Winsock
     return 0;
 }

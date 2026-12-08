@@ -1,265 +1,135 @@
-// PACKET SENDER (menu driven) - generates traffic to analyse in Wireshark
-// Build: g++ packet_sender.cpp -o packet_sender -lws2_32
-//
-// Every message you send travels inside an Ethernet frame -> IP packet ->
-// TCP segment or UDP datagram, so one capture shows all four formats.
-//
-// Run packet_receiver on the other machine FIRST and pick the same protocol.
+// PACKET SENDER - Simple TCP & UDP client for Wireshark analysis
+// Compile: g++ packet_sender.cpp -o packet_sender -lws2_32
 
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <winsock2.h>
 using namespace std;
 
-#pragma comment(lib, "ws2_32.lib")
-
 const int PORT = 5000;
-const int MAX_MSG = 1000;       // normal messages
-const int BIG_SIZE = 4000;      // /big message (bigger than one Ethernet frame)
+string receiverIP;
 
-unsigned long ipAddr = INADDR_NONE;
-string ipText;
-
-// send() may send only part of the data, so loop until everything is sent
-bool sendAll(SOCKET s, const char* data, int len)
+// Helper: builds an IPv4 address struct (IP + Port)
+sockaddr_in makeAddr(const string& ip, int port)
 {
-    int sent = 0;
-    while (sent < len)
-    {
-        int n = send(s, data + sent, len - sent, 0);
-        if (n == SOCKET_ERROR || n == 0)
-            return false;
-        sent += n;
-    }
-    return true;
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);                 // host to network byte order
+    addr.sin_addr.s_addr = inet_addr(ip.c_str());
+    return addr;
 }
 
-// Ask for the receiver's IP until a valid one is typed
-void askIp()
-{
-    while (true)
-    {
-        cout << "Enter receiver IP address: ";
-        if (!getline(cin, ipText))
-            exit(0);
-
-        ipAddr = inet_addr(ipText.c_str());
-        if (ipAddr != INADDR_NONE)
-            return;
-
-        cout << "Invalid IP address, try again.\n";
-    }
-}
-
-// ---------------- TCP ----------------
+// ---------------- TCP MODE ----------------
 void tcpMode()
 {
+    // 1. Create TCP socket (SOCK_STREAM)
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0);
-    if (s == INVALID_SOCKET)
-    {
-        cout << "Socket creation failed!\n";
-        return;
-    }
+    if (s == INVALID_SOCKET) { cout << "Socket failed!\n"; return; }
 
-    sockaddr_in server{};
-    server.sin_family = AF_INET;
-    server.sin_port = htons(PORT);
-    server.sin_addr.s_addr = ipAddr;
-
-    cout << "Connecting to " << ipText << ":" << PORT << " ...\n";
-    cout << "(Wireshark: you will see SYN, SYN-ACK, ACK = the 3-way handshake)\n";
-
+    // 2. Connect to receiver (Wireshark: SYN, SYN-ACK, ACK)
+    sockaddr_in server = makeAddr(receiverIP, PORT);
     if (connect(s, (sockaddr*)&server, sizeof(server)) == SOCKET_ERROR)
     {
-        cout << "Connection failed! Start the receiver (TCP mode) first and check IP/firewall.\n";
+        cout << "Connection failed! Start receiver in TCP mode first.\n";
         closesocket(s);
         return;
     }
 
-    cout << "Connected! Type a message, /big for " << BIG_SIZE
-         << " bytes, /quit to close.\n";
-
+    cout << "Connected! Type a message, /big (4000 bytes), or /quit:\n";
     string msg;
+    char buf[5000];
 
     while (true)
     {
         cout << "TCP> ";
-        if (!getline(cin, msg) || msg == "/quit")
-            break;
+        getline(cin, msg);
+        if (msg == "/quit") break;
+        if (msg.empty()) continue;
+        if (msg == "/big") msg = string(4000, 'A'); // triggers TCP segmentation
 
-        if (msg.empty())
-            continue;
+        // 3. Send message & wait for echo
+        send(s, msg.c_str(), msg.size(), 0);
 
-        if (msg == "/big")
-            msg = string(BIG_SIZE, 'A');       // TCP will split this into segments
-        else if ((int)msg.length() > MAX_MSG)
-        {
-            cout << "Message too long (max " << MAX_MSG << " characters).\n";
-            continue;
-        }
+        int n = recv(s, buf, sizeof(buf), 0);
+        if (n <= 0) { cout << "Receiver disconnected.\n"; break; }
 
-        if (!sendAll(s, msg.c_str(), (int)msg.length()))
-        {
-            cout << "Sending failed!\n";
-            break;
-        }
-
-        // The echo can come back in several pieces: read until all bytes are back
-        string echo;
-        char buf[2048];
-        bool lost = false;
-
-        while (echo.length() < msg.length())
-        {
-            int n = recv(s, buf, sizeof(buf), 0);
-            if (n <= 0)
-            {
-                cout << "Connection closed by the receiver.\n";
-                lost = true;
-                break;
-            }
-            echo.append(buf, n);
-        }
-
-        if (lost)
-            break;
-
-        if (echo.length() <= 100)
-            cout << "Echo from receiver: " << echo << "\n";
-        else
-            cout << "Echo from receiver: " << echo.length() << " bytes\n";
+        if (n <= 100) cout << "Echo: " << string(buf, n) << "\n";
+        else          cout << "Echo: " << n << " bytes\n";
     }
 
-    closesocket(s);        // sends FIN (connection close)
-    cout << "TCP connection closed (Wireshark: FIN, ACK packets).\n";
+    // 4. Close connection (Wireshark: FIN, ACK)
+    closesocket(s);
 }
 
-// ---------------- UDP ----------------
+// ---------------- UDP MODE ----------------
 void udpMode()
 {
+    // 1. Create UDP socket (SOCK_DGRAM)
     SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
-    if (s == INVALID_SOCKET)
-    {
-        cout << "Socket creation failed!\n";
-        return;
-    }
+    if (s == INVALID_SOCKET) { cout << "Socket failed!\n"; return; }
 
-    // UDP never guarantees a reply, so do not wait forever (3 seconds)
-    DWORD tmo = 3000;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
+    // Optional: 3-second receive timeout so UDP doesn't hang if no reply
+    DWORD timeout = 3000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
 
-    sockaddr_in server{};
-    server.sin_family = AF_INET;
-    server.sin_port = htons(PORT);
-    server.sin_addr.s_addr = ipAddr;
-
-    cout << "Sending UDP to " << ipText << ":" << PORT
-         << ". Type a message, /big for " << BIG_SIZE
-         << " bytes, /quit to go back.\n";
-    cout << "(UDP has no handshake: the first packet you see is your data)\n";
+    sockaddr_in server = makeAddr(receiverIP, PORT);
+    cout << "UDP ready! Type a message, /big (4000 bytes), or /quit:\n";
 
     string msg;
+    char buf[5000];
 
     while (true)
     {
         cout << "UDP> ";
-        if (!getline(cin, msg))
-            break;
-
+        getline(cin, msg);
         if (msg == "/quit")
         {
-            // tell the receiver to leave UDP mode too
             sendto(s, "/quit", 5, 0, (sockaddr*)&server, sizeof(server));
             break;
         }
+        if (msg.empty()) continue;
+        if (msg == "/big") msg = string(4000, 'A'); // triggers IP fragmentation
 
-        if (msg.empty())
-            continue;
+        // 2. Send datagram (no connect/handshake needed)
+        sendto(s, msg.c_str(), msg.size(), 0, (sockaddr*)&server, sizeof(server));
 
-        if (msg == "/big")
-            msg = string(BIG_SIZE, 'A');       // IP will fragment this
-        else if ((int)msg.length() > MAX_MSG)
-        {
-            cout << "Message too long (max " << MAX_MSG << " characters).\n";
-            continue;
-        }
+        // 3. Wait for echo
+        int n = recvfrom(s, buf, sizeof(buf), 0, NULL, NULL);
+        if (n <= 0) { cout << "No reply (timeout or receiver not running).\n"; continue; }
 
-        if (sendto(s, msg.c_str(), (int)msg.length(), 0,
-                   (sockaddr*)&server, sizeof(server)) == SOCKET_ERROR)
-        {
-            cout << "Sending failed (error " << WSAGetLastError() << ")\n";
-            continue;
-        }
-
-        char buf[8192];
-        sockaddr_in from{};
-        int fromLen = sizeof(from);
-
-        int n = recvfrom(s, buf, sizeof(buf), 0, (sockaddr*)&from, &fromLen);
-
-        if (n == SOCKET_ERROR)
-        {
-            int e = WSAGetLastError();
-
-            if (e == WSAETIMEDOUT)
-                cout << "No reply within 3 seconds (UDP does not guarantee delivery).\n";
-            else if (e == WSAECONNRESET)
-                cout << "Receiver not reachable! Start the receiver (UDP mode) first.\n";
-            else
-                cout << "Receive error " << e << "\n";
-
-            continue;
-        }
-
-        if (n <= 100)
-            cout << "Echo from receiver: " << string(buf, n) << "\n";
-        else
-            cout << "Echo from receiver: " << n << " bytes\n";
+        if (n <= 100) cout << "Echo: " << string(buf, n) << "\n";
+        else          cout << "Echo: " << n << " bytes\n";
     }
 
+    // 4. Close socket
     closesocket(s);
 }
 
+// ---------------- MAIN MENU ----------------
 int main()
 {
     WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
-    {
-        cout << "WSAStartup failed!\n";
-        return 1;
-    }
+    WSAStartup(MAKEWORD(2, 2), &wsa); // Initialize Winsock
 
-    askIp();
+    cout << "Enter receiver IP (e.g. 127.0.0.1): ";
+    getline(cin, receiverIP);
 
     while (true)
     {
-        cout << "\n===== PACKET SENDER =====\n"
-             << "Receiver: " << ipText << ":" << PORT << "\n"
-             << "1. Send over TCP\n"
-             << "2. Send over UDP\n"
-             << "3. Change receiver IP\n"
-             << "4. Exit\n"
-             << "Choice: ";
+        cout << "\n--- PACKET SENDER (" << receiverIP << ":" << PORT << ") ---\n"
+             << "1. TCP  2. UDP  3. Change IP  4. Exit\nChoice: ";
 
-        string line;
-        if (!getline(cin, line))
-            break;
+        int choice;
+        if (!(cin >> choice)) break;
+        cin.ignore(); // clear newline before next getline()
 
-        int choice = atoi(line.c_str());
-
-        if (choice == 1)
-            tcpMode();
-        else if (choice == 2)
-            udpMode();
-        else if (choice == 3)
-            askIp();
-        else if (choice == 4)
-            break;
-        else
-            cout << "Invalid choice!\n";
+        if (choice == 1)      tcpMode();
+        else if (choice == 2) udpMode();
+        else if (choice == 3) { cout << "New IP: "; getline(cin, receiverIP); }
+        else if (choice == 4) break;
+        else                  cout << "Invalid choice!\n";
     }
 
-    WSACleanup();
+    WSACleanup(); // Clean up Winsock
     return 0;
 }
