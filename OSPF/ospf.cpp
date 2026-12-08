@@ -54,7 +54,7 @@ void dijkstra(int num_nodes, const vector<vector<Edge>>& graph, int source) {
             while(prev[next_hop] != source && prev[next_hop] != -1) {
                 next_hop = prev[next_hop];
             }
-            
+ 
             if(prev[next_hop] == -1){
                 cout << "-\t\t" << dist[i] << "\n"; 
             }else {
